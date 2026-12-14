@@ -139,7 +139,7 @@ struct ExerciseConfigView: View {
         } header: {
             Text("Target reps")
         } footer: {
-            Text("Shown during the workout. When you reach the top of the range, the next workout asks for the bottom of the range with more weight.")
+            Text("Shown during the workout and on the lock screen. Weights are never changed automatically.")
         }
             .listRowBackground(Theme.card)
     }

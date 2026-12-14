@@ -276,32 +276,6 @@ final class AppStore {
         }
     }
 
-    // MARK: - Progression
-
-    /// After a workout: sets the next targets for every exercise that was done.
-    /// Returns one line per exercise whose targets changed.
-    func applyProgression(planID: UUID, routineID: UUID, performed: [SessionExercise], weightStep: Double) -> [String] {
-        var lines: [String] = []
-        updateRoutine(planID: planID, routineID: routineID) { routine in
-            for ex in performed {
-                guard let slotID = ex.routineExerciseID,
-                      let i = routine.exercises.firstIndex(where: { $0.id == slotID }) else { continue }
-                if routine.exercises[i].exerciseID == ex.exerciseID {
-                    var option = routine.exercises[i].activeOption
-                    if let line = Progression.apply(to: &option, performed: ex, step: weightStep) {
-                        routine.exercises[i].sets = option.sets
-                        lines.append(line)
-                    }
-                } else if let a = routine.exercises[i].alternatives.firstIndex(where: { $0.exerciseID == ex.exerciseID }) {
-                    if let line = Progression.apply(to: &routine.exercises[i].alternatives[a], performed: ex, step: weightStep) {
-                        lines.append(line)
-                    }
-                }
-            }
-        }
-        return lines
-    }
-
     // MARK: - Logs / history
 
     func addLog(_ log: WorkoutLog) {

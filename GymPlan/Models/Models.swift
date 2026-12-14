@@ -383,7 +383,7 @@ struct SessionSet: Identifiable, Codable, Hashable {
 
 struct SessionExercise: Identifiable, Codable, Hashable {
     var id = UUID()
-    /// Slot in the routine this came from (used for progression). Optional for old saved sessions.
+    /// Slot in the routine this came from. Optional for old saved sessions.
     var routineExerciseID: UUID?
     var target: RepTarget?
     var exerciseID: String

@@ -8,14 +8,19 @@ import Foundation
 final class AlertSoundPlayer {
     static let shared = AlertSoundPlayer()
 
-    private let engine = AVAudioEngine()
-    private let keepAliveNode = AVAudioPlayerNode()
-    private let beepNode = AVAudioPlayerNode()
+    private var engine = AVAudioEngine()
+    private var keepAliveNode = AVAudioPlayerNode()
+    private var beepNode = AVAudioPlayerNode()
     private let format: AVAudioFormat
     private var isConfigured = false
     private(set) var isKeepingAlive = false
     private var observers: [NSObjectProtocol] = []
+    private var configObserver: NSObjectProtocol?
     private var stopWorkItem: DispatchWorkItem?
+    private var lastRestartAttempt = Date.distantPast
+
+    /// True while the silent keep-alive audio is actually playing.
+    var isRunning: Bool { engine.isRunning }
 
     private init() {
         format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
@@ -25,10 +30,44 @@ final class AlertSoundPlayer {
                                             object: nil, queue: .main) { [weak self] note in
             self?.handleInterruption(note)
         })
-        observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange,
-                                            object: engine, queue: .main) { [weak self] _ in
-            self?.restartIfNeeded()
+        observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification,
+                                            object: nil, queue: .main) { [weak self] _ in
+            self?.rebuildEngine()
         })
+        observeConfigurationChanges()
+    }
+
+    private func observeConfigurationChanges() {
+        if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
+        configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange,
+                                                                object: engine, queue: .main) { [weak self] _ in
+            self?.restartIfNeeded()
+        }
+    }
+
+    /// After iOS resets its media services the old engine can't play anymore.
+    private func rebuildEngine() {
+        let wasKeepingAlive = isKeepingAlive
+        if engine.isRunning { engine.stop() }
+        engine = AVAudioEngine()
+        keepAliveNode = AVAudioPlayerNode()
+        beepNode = AVAudioPlayerNode()
+        isConfigured = false
+        observeConfigurationChanges()
+        if wasKeepingAlive {
+            activateSession()
+            startEngine()
+            scheduleSilence()
+        }
+    }
+
+    /// Called from the workout ticker: if something (a call, Siri, another app) stopped the
+    /// keep-alive audio and iOS never said the interruption ended, start it again.
+    func ensureRunning() {
+        guard isKeepingAlive, !engine.isRunning else { return }
+        guard Date().timeIntervalSince(lastRestartAttempt) > 3 else { return }
+        lastRestartAttempt = Date()
+        restartIfNeeded()
     }
 
     // MARK: Keep alive
@@ -54,17 +93,21 @@ final class AlertSoundPlayer {
 
     // MARK: Rest finished
 
-    func playRestEnd(sound: Bool, vibrate: Bool) {
+    /// Returns true if the beep was actually started.
+    @discardableResult
+    func playRestEnd(sound: Bool, vibrate: Bool) -> Bool {
+        var played = false
         if sound {
-            if !engine.isRunning {
-                activateSession()
-                startEngine()
-            }
+            // Re-assert the session every time: it may have been taken over without us being told.
+            activateSession()
+            if !engine.isRunning { startEngine() }
             // play() throws an Objective-C exception if the engine isn't running.
             if engine.isRunning, let buffer = makeBeeps() {
                 beepNode.stop()
                 beepNode.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
                 beepNode.play()
+                played = true
+                if isKeepingAlive, !keepAliveNode.isPlaying { scheduleSilence() }
             }
             if !isKeepingAlive { scheduleStop(after: 2.5) }
         }
@@ -74,6 +117,7 @@ final class AlertSoundPlayer {
                 AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
             }
         }
+        return played
     }
 
     // MARK: Internals
@@ -131,7 +175,10 @@ final class AlertSoundPlayer {
     private func handleInterruption(_ note: Notification) {
         guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
-        if type == .ended { restartIfNeeded() }
+        if type == .ended {
+            lastRestartAttempt = Date()
+            restartIfNeeded()
+        }
     }
 
     private func restartIfNeeded() {

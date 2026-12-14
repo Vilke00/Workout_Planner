@@ -17,12 +17,16 @@ struct SettingsView: View {
     @State private var showError = false
     @State private var showClearHistory = false
     @State private var notificationStatus: UNAuthorizationStatus = .notDetermined
+    @State private var soundSetting: UNNotificationSetting = .notSupported
+    @State private var summarySetting: UNNotificationSetting = .notSupported
+    @State private var testScheduled = false
 
     var body: some View {
         NavigationStack {
             Form {
                 importSection
                 workoutSection
+                restAlertSection
                 notificationSection
                 dataSection
                 aboutSection
@@ -49,6 +53,9 @@ struct SettingsView: View {
                 Text("Your plans and routines are kept. Only finished workouts are removed.")
             }
             .task { await refreshNotificationStatus() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                Task { await refreshNotificationStatus() }
+            }
         }
     }
 
@@ -89,6 +96,40 @@ struct SettingsView: View {
             Text("Workout")
         } footer: {
             Text("\"Keep app awake\" lets the app beep over your music, even in silent mode and when the phone is locked. Turn it off to rely only on notifications.")
+        }
+            .listRowBackground(Theme.card)
+    }
+
+    private var restAlertSection: some View {
+        Section {
+            Button {
+                _ = AlertSoundPlayer.shared.playRestEnd(sound: true, vibrate: restVibrate)
+            } label: {
+                Label("Play rest beep", systemImage: "speaker.wave.2.fill")
+            }
+            Button {
+                NotificationManager.shared.requestAuthorization()
+                NotificationManager.shared.scheduleTest(after: 5)
+                testScheduled = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 6) { testScheduled = false }
+            } label: {
+                Label(testScheduled ? "Lock the phone now…" : "Test notification in 5 s",
+                      systemImage: "bell.badge.fill")
+            }
+            .disabled(testScheduled)
+            LabeledContent("Notification sound", value: soundText)
+            if summarySetting == .enabled {
+                LabeledContent("Scheduled Summary", value: "On – alerts are delayed")
+            }
+            if soundSetting == .disabled || summarySetting == .enabled || notificationStatus == .denied {
+                Button("Open iPhone Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+            }
+        } header: {
+            Text("Rest alert test")
+        } footer: {
+            Text("The beep is the app's own sound: it plays over music and in silent mode while the app is awake. The test notification is what iOS plays when the app is asleep; it is muted by silent mode and Focus. Inside LiveContainer these settings are under iPhone Settings > Notifications > LiveContainer.")
         }
             .listRowBackground(Theme.card)
     }
@@ -171,10 +212,26 @@ struct SettingsView: View {
         }
     }
 
+    private var soundText: String {
+        if notificationStatus == .denied { return "Notifications off" }
+        if notificationStatus == .notDetermined { return "Not asked yet" }
+        switch soundSetting {
+        case .enabled: return "On"
+        case .disabled: return "Off in iPhone Settings"
+        default: return "Unknown"
+        }
+    }
+
     private func refreshNotificationStatus() async {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         let status = settings.authorizationStatus
-        await MainActor.run { notificationStatus = status }
+        let sound = settings.soundSetting
+        let summary = settings.scheduledDeliverySetting
+        await MainActor.run {
+            notificationStatus = status
+            soundSetting = sound
+            summarySetting = summary
+        }
     }
 
     private func handleImport(_ result: Result<[URL], Error>) {

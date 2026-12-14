@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 /// Runs the active workout: set order, rest timer, alerts, control notification and saving the log.
 @Observable
@@ -10,8 +11,6 @@ final class WorkoutManager {
 
     private(set) var session: WorkoutSession?
     var isPresented = false
-    /// Shown after finishing: what the next workout will ask for.
-    var progressionSummary: String?
 
     @ObservationIgnored private var ticker: Timer?
 
@@ -102,16 +101,7 @@ final class WorkoutManager {
                                  exercises: logged)
             AppStore.shared.addLog(log)
         }
-        let changes = AppStore.shared.applyProgression(planID: s.planID, routineID: s.routineID,
-                                                       performed: s.exercises,
-                                                       weightStep: AppSettings.weightStep)
         end()
-        if !changes.isEmpty {
-            // Wait until the workout screen has closed before showing the summary.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
-                self?.progressionSummary = changes.joined(separator: "\n")
-            }
-        }
     }
 
     func discard() { end() }
@@ -374,6 +364,7 @@ final class WorkoutManager {
     }
 
     private func tick() {
+        if AppSettings.keepAlive { AlertSoundPlayer.shared.ensureRunning() }
         guard let end = session?.restEndDate, Date() >= end else { return }
         restFinished()
     }
@@ -382,9 +373,13 @@ final class WorkoutManager {
         session?.restEndDate = nil
         persist()
         NotificationManager.shared.cancelPendingRestEnd()
-        AlertSoundPlayer.shared.playRestEnd(sound: AppSettings.restSound, vibrate: AppSettings.restVibrate)
+        let beeped = AlertSoundPlayer.shared.playRestEnd(sound: AppSettings.restSound, vibrate: AppSettings.restVibrate)
+        // The ticker runs on the main run loop.
+        let appActive = MainActor.assumeIsolated { UIApplication.shared.applicationState == .active }
+        let backupSound = AppSettings.restSound && (!appActive || !beeped)
         let content = restEndContent()
-        NotificationManager.shared.showRestEndNow(title: content.title, body: content.body, category: content.category)
+        NotificationManager.shared.showRestEndNow(title: content.title, body: content.body,
+                                                  category: content.category, withSound: backupSound)
         updateControlNotification()
     }
 
