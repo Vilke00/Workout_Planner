@@ -380,7 +380,8 @@ struct ImportFormatHelpView: View {
                 example("1 min", "1 minute")
                 example("30 s", "30 seconds")
                 example("400 m", "400 meters")
-                example("20 min 5 km", "20 minutes, 5000 meters")
+                example("30 m x 40", "30 meters with 40 kg")
+                example("1 min x 20", "1 minute with 20 kg")
             } header: {
                 Text("Set cells")
             }

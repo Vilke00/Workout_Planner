@@ -122,11 +122,13 @@ enum Fmt {
         switch mode {
         case .weightReps:
             return weight > 0 ? "\(reps) × \(num(weight)) kg" : "\(reps) reps"
-        case .timeDistance:
+        case .time, .distance:
+            // Old workouts can have both; new ones only have the value of their type.
             var parts: [String] = []
             if minutes > 0 { parts.append("\(num(minutes)) min") }
             if meters > 0 { parts.append("\(num(meters)) m") }
-            return parts.isEmpty ? "—" : parts.joined(separator: " · ")
+            let value = parts.isEmpty ? (mode == .time ? "0 min" : "0 m") : parts.joined(separator: " / ")
+            return weight > 0 ? "\(value) × \(num(weight)) kg" : value
         }
     }
 

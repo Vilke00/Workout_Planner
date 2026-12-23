@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Set up an exercise for a routine: type, sets (reps × kg or min × meters) and rest.
+/// Set up an exercise for a routine: type, sets (reps, time or distance × kg) and rest.
 struct ExerciseConfigView: View {
     let exercise: Exercise
     let existing: RoutineExercise?
@@ -32,12 +32,14 @@ struct ExerciseConfigView: View {
         self.existing = existing
         self.showsRest = showsRest
         self.onSave = onSave
-        let startMode: TrackingMode = existing?.mode ?? (exercise.prefersTime ? .timeDistance : .weightReps)
+        let startMode: TrackingMode = existing?.mode ?? exercise.defaultMode
         let startSets: [SetTemplate]
         if let existing {
             startSets = existing.sets
-        } else if startMode == .timeDistance {
+        } else if startMode == .time {
             startSets = [SetTemplate(reps: 0, minutes: exercise.kind == .stretch ? 0.5 : 10)]
+        } else if startMode == .distance {
+            startSets = (0..<3).map { _ in SetTemplate(reps: 0, meters: 30) }
         } else {
             startSets = [SetTemplate(), SetTemplate(), SetTemplate()]
         }
@@ -208,7 +210,7 @@ struct ExerciseConfigView: View {
         HStack(spacing: 12) {
             Text("Set").frame(width: 40)
             Text(mode.firstLabel).frame(maxWidth: .infinity)
-            Text(mode.secondLabel).frame(maxWidth: .infinity)
+            Text("Kg").frame(maxWidth: .infinity)
         }
         .font(.caption.weight(.semibold))
         .foregroundStyle(.secondary)
@@ -216,15 +218,20 @@ struct ExerciseConfigView: View {
 
     private func setRow(number: Int, row: Binding<EditableSet>) -> some View {
         let id = row.wrappedValue.id
-        let isWeight = mode == .weightReps
+        let first: Binding<String>
+        switch mode {
+        case .weightReps: first = row.reps
+        case .time: first = row.minutes
+        case .distance: first = row.meters
+        }
         return HStack(spacing: 12) {
             Text("\(number)")
                 .font(.headline.monospacedDigit())
                 .frame(width: 40)
-            numberField(isWeight ? row.reps : row.minutes,
-                        keyboard: isWeight ? .numberPad : .decimalPad,
+            numberField(first,
+                        keyboard: mode == .weightReps ? .numberPad : .decimalPad,
                         field: .first(id))
-            numberField(isWeight ? row.weight : row.meters,
+            numberField(row.weight,
                         keyboard: .decimalPad,
                         field: .second(id))
         }
@@ -255,7 +262,7 @@ struct ExerciseConfigView: View {
 
     private func save() {
         focus = nil
-        let sets = rows.map { $0.template() }
+        let sets = rows.map { $0.template() }.cleaned(for: mode)
         guard !sets.isEmpty else { return }
         let item = RoutineExercise(id: existing?.id ?? UUID(),
                                    exerciseID: exercise.id,

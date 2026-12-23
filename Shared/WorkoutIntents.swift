@@ -50,7 +50,7 @@ struct AdjustSetIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Adjust Set"
     static var isDiscoverable: Bool = false
 
-    /// 0 = reps (or minutes), 1 = kg (or meters)
+    /// 0 = reps / minutes / meters, 1 = kg
     @Parameter(title: "Value")
     var value: Int
 

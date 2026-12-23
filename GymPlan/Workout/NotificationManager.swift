@@ -16,6 +16,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     enum Category: String {
         case weight = "WORKOUT_WEIGHT"
         case time = "WORKOUT_TIME"
+        case distance = "WORKOUT_DISTANCE"
     }
 
     static let controlID = "workout.control"
@@ -35,10 +36,15 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                                                        textInputButtonTitle: "Save",
                                                        textInputPlaceholder: "e.g. 10x62.5")
         let editTime = UNTextInputNotificationAction(identifier: Action.edit.rawValue,
-                                                     title: "Edit min × meters",
+                                                     title: "Edit min × kg",
                                                      options: [],
                                                      textInputButtonTitle: "Save",
-                                                     textInputPlaceholder: "e.g. 5 1000")
+                                                     textInputPlaceholder: "e.g. 1.5x20")
+        let editDistance = UNTextInputNotificationAction(identifier: Action.edit.rawValue,
+                                                         title: "Edit meters × kg",
+                                                         options: [],
+                                                         textInputButtonTitle: "Save",
+                                                         textInputPlaceholder: "e.g. 30x40")
 
         let weight = UNNotificationCategory(identifier: Category.weight.rawValue,
                                             actions: [done, skip, minus, editWeight],
@@ -48,7 +54,11 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                                           actions: [done, skip, editTime],
                                           intentIdentifiers: [],
                                           options: [])
-        center.setNotificationCategories([weight, time])
+        let distance = UNNotificationCategory(identifier: Category.distance.rawValue,
+                                              actions: [done, skip, editDistance],
+                                              intentIdentifiers: [],
+                                              options: [])
+        center.setNotificationCategories([weight, time, distance])
     }
 
     func requestAuthorization() {

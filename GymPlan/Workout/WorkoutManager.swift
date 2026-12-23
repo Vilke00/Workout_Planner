@@ -16,6 +16,14 @@ final class WorkoutManager {
 
     private init() {
         session = Persistence.load(WorkoutSession.self, from: "session.json")
+        // A workout started before the update: tell time and distance exercises apart.
+        if var s = session {
+            for i in s.exercises.indices {
+                let sets = s.exercises[i].sets
+                s.exercises[i].mode = s.exercises[i].mode.resolved(minutes: sets.map(\.minutes), meters: sets.map(\.meters))
+            }
+            session = s
+        }
     }
 
     var isActive: Bool { session != nil }
@@ -175,7 +183,7 @@ final class WorkoutManager {
         updateControlNotification()
     }
 
-    /// "10x62.5" -> 10 reps, 62.5 kg. For time exercises "5 1000" -> 5 min, 1000 m.
+    /// "10x62.5" -> 10 reps, 62.5 kg. Time: "1.5x20" -> 1.5 min, 20 kg. Distance: "30x40" -> 30 m, 40 kg.
     func applyQuickEdit(_ text: String) {
         guard var s = session, let step = s.currentStep else { return }
         let numbers = Fmt.numbers(in: text)
@@ -184,11 +192,12 @@ final class WorkoutManager {
         switch s.exercises[step.exerciseIndex].mode {
         case .weightReps:
             set.reps = Int(min(numbers[0], 10_000).rounded())
-            if numbers.count > 1 { set.weight = numbers[1] }
-        case .timeDistance:
-            set.minutes = numbers[0]
-            if numbers.count > 1 { set.meters = numbers[1] }
+        case .time:
+            set.minutes = min(numbers[0], 10_000)
+        case .distance:
+            set.meters = min(numbers[0], 1_000_000)
         }
+        if numbers.count > 1 { set.weight = min(numbers[1], 10_000) }
         s.exercises[step.exerciseIndex].sets[step.setIndex] = set
         session = s
         persist()
@@ -296,15 +305,31 @@ final class WorkoutManager {
 
     // MARK: Lock screen controls
 
-    /// From the Live Activity +/− buttons. value 0 = reps (or minutes), 1 = kg (or meters).
+    /// From the Live Activity +/− buttons. value 0 = reps / minutes / meters, 1 = kg.
     func adjustFromControls(value: Int, direction: Int) {
         guard let s = session, let step = s.currentStep else { return }
         let sign = direction < 0 ? -1.0 : 1.0
         switch (s.exercises[step.exerciseIndex].mode, value) {
         case (.weightReps, 0): adjust(.reps, by: sign)
-        case (.weightReps, _): adjust(.weight, by: sign * AppSettings.weightStep)
-        case (.timeDistance, 0): adjust(.minutes, by: sign * 0.5)
-        case (.timeDistance, _): adjust(.meters, by: sign * 50)
+        case (.time, 0): adjust(.minutes, by: sign * 0.5)
+        case (.distance, 0):
+            let meters = s.exercises[step.exerciseIndex].sets[step.setIndex].meters
+            adjust(.meters, by: Self.meterStep(from: meters, up: sign > 0))
+        default: adjust(.weight, by: sign * AppSettings.weightStep)
+        }
+    }
+
+    /// Carries move in steps of 5 m, longer distances (over 100 m) in steps of 50 m.
+    static func meterStep(from meters: Double, up: Bool) -> Double {
+        if up { return meters < 100 ? 5 : 50 }
+        return meters <= 100 ? -5 : -50
+    }
+
+    private func category(for mode: TrackingMode) -> NotificationManager.Category {
+        switch mode {
+        case .weightReps: return .weight
+        case .time: return .time
+        case .distance: return .distance
         }
     }
 
@@ -316,9 +341,7 @@ final class WorkoutManager {
         case NotificationManager.Action.skip.rawValue:
             skipCurrentSet()
         case NotificationManager.Action.minus.rawValue:
-            if let step = s.currentStep, s.exercises[step.exerciseIndex].mode == .timeDistance {
-                adjust(.minutes, by: -1)
-            } else {
+            if let step = s.currentStep, s.exercises[step.exerciseIndex].mode == .weightReps {
                 adjust(.reps, by: -1)
             }
         case NotificationManager.Action.edit.rawValue:
@@ -391,7 +414,7 @@ final class WorkoutManager {
         let set = ex.sets[step.setIndex]
         var body = "Next: \(ex.name) · Set \(step.setIndex + 1)/\(ex.sets.count) · \(Fmt.setValue(set, mode: ex.mode))"
         if let target = targetText(ex) { body += " · target \(target)" }
-        let category: NotificationManager.Category = ex.mode == .weightReps ? .weight : .time
+        let category = self.category(for: ex.mode)
         return ("Rest is over", body, category)
     }
 
@@ -409,13 +432,19 @@ final class WorkoutManager {
         }
         let ex = s.exercises[step.exerciseIndex]
         let set = ex.sets[step.setIndex]
-        let isTime = ex.mode == .timeDistance
+        let first: String
+        switch ex.mode {
+        case .weightReps: first = String(set.reps)
+        case .time: first = Fmt.num(set.minutes)
+        case .distance: first = Fmt.num(set.meters)
+        }
         return WorkoutActivityAttributes.ContentState(exerciseName: ex.name,
                                                       setNumber: step.setIndex + 1,
                                                       setCount: ex.sets.count,
-                                                      isTime: isTime,
-                                                      firstValue: isTime ? Fmt.num(set.minutes) : String(set.reps),
-                                                      secondValue: isTime ? Fmt.num(set.meters) : Fmt.num(set.weight),
+                                                      isTime: ex.mode == .time,
+                                                      isDistance: ex.mode == .distance,
+                                                      firstValue: first,
+                                                      secondValue: Fmt.num(set.weight),
                                                       restStart: restStart,
                                                       restEnd: s.restEndDate,
                                                       finished: false,
@@ -450,7 +479,7 @@ final class WorkoutManager {
         let set = ex.sets[step.setIndex]
         var subtitle = "Set \(step.setIndex + 1)/\(ex.sets.count) · \(Fmt.setValue(set, mode: ex.mode))"
         if let target = targetText(ex) { subtitle += " · target \(target)" }
-        let category: NotificationManager.Category = ex.mode == .weightReps ? .weight : .time
+        let category = self.category(for: ex.mode)
         var body = "Started \(Fmt.time(s.startDate))"
         if let end = s.restEndDate {
             body = "Rest until \(Fmt.time(end)) · " + body

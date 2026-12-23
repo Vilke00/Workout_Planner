@@ -231,10 +231,11 @@ enum ImportService {
                     sets.append(parsed.set)
                 }
                 if sets.isEmpty { sets = [SetTemplate()] }
+                let mode = trackingMode(isTime: isTime, sets: sets)
                 let link = cell(supersetColumn)
                 let exercise = ImportedExercise(name: name,
-                                                mode: isTime ? .timeDistance : .weightReps,
-                                                sets: sets,
+                                                mode: mode,
+                                                sets: sets.cleaned(for: mode),
                                                 restSeconds: parseRest(cell(restColumn)),
                                                 supersetWithNext: isLinked(link),
                                                 target: isTime ? RepTarget.empty : target)
@@ -286,12 +287,13 @@ enum ImportService {
                    !result[r].exercises.isEmpty {
                     let e = result[r].exercises.count - 1
                     result[r].exercises[e].sets.append(set)
-                    if isTime { result[r].exercises[e].mode = .timeDistance }
+                    let timed = isTime || result[r].exercises[e].mode != .weightReps
+                    result[r].exercises[e].mode = trackingMode(isTime: timed, sets: result[r].exercises[e].sets)
                     if result[r].exercises[e].restSeconds == 0 { result[r].exercises[e].restSeconds = rest }
                     if isLinked(cell(supersetColumn)) { result[r].exercises[e].supersetWithNext = true }
                 } else {
                     let exercise = ImportedExercise(name: name,
-                                                    mode: isTime ? .timeDistance : .weightReps,
+                                                    mode: trackingMode(isTime: isTime, sets: [set]),
                                                     sets: [set],
                                                     restSeconds: rest,
                                                     supersetWithNext: isLinked(cell(supersetColumn)))
@@ -299,8 +301,19 @@ enum ImportService {
                 }
                 lastName = name
             }
+            for r in result.indices {
+                for e in result[r].exercises.indices {
+                    result[r].exercises[e].sets = result[r].exercises[e].sets.cleaned(for: result[r].exercises[e].mode)
+                }
+            }
         }
         return result
+    }
+
+    /// An exercise is tracked by time or by distance; time wins when a table has both.
+    private static func trackingMode(isTime: Bool, sets: [SetTemplate]) -> TrackingMode {
+        guard isTime else { return .weightReps }
+        return TrackingMode.time.resolved(minutes: sets.map(\.minutes), meters: sets.map(\.meters))
     }
 
     private static func append(_ exercise: ImportedExercise, routine: String, to routines: inout [ImportedRoutine]) {
@@ -417,9 +430,12 @@ enum ImportService {
         }
         var minutes = 0.0
         var meters = 0.0
+        var weight = 0.0
         var isTime = false
         for token in tokenize(text) {
-            switch token.unit {
+            // "30mx40" → 30 m, 40 kg
+            let unit = token.unit.count > 1 && token.unit.hasSuffix("x") ? String(token.unit.dropLast()) : token.unit
+            switch unit {
             case "min", "mins", "minute", "minutes", "minut", "minuta", "'":
                 minutes += token.value; isTime = true
             case "s", "sec", "secs", "second", "seconds", "sek", "\"":
@@ -430,17 +446,18 @@ enum ImportService {
                 meters += token.value; isTime = true
             case "km":
                 meters += token.value * 1000; isTime = true
+            case "", "kg", "kgs":
+                weight = token.value
             default:
                 break
             }
         }
         if isTime {
-            return (SetTemplate(reps: 0, minutes: minutes, meters: meters), true, RepTarget.empty)
+            return (SetTemplate(reps: 0, weight: weight, minutes: minutes, meters: meters), true, RepTarget.empty)
         }
         let numbers = tokenize(text).map { $0.value }
         let reps = numbers.first.map { Int(min(max($0, 0), 10_000).rounded()) } ?? 0
-        let weight = numbers.count > 1 ? numbers[1] : 0
-        return (SetTemplate(reps: reps, weight: weight), false, RepTarget.empty)
+        return (SetTemplate(reps: reps, weight: numbers.count > 1 ? numbers[1] : 0), false, RepTarget.empty)
     }
 
     /// "mm:ss" or "h:mm:ss" → minutes

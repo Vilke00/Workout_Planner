@@ -216,7 +216,7 @@ struct EditLoggedSetSheet: View {
             Form {
                 Section {
                     field(target.mode.firstLabel, text: $first, integer: target.mode == .weightReps)
-                    field(target.mode.secondLabel, text: $second, integer: false)
+                    field("Kg", text: $second, integer: false)
                 } header: {
                     Text("\(target.name) · Set \(target.setIndex + 1)")
                 }
@@ -241,11 +241,12 @@ struct EditLoggedSetSheet: View {
             switch target.mode {
             case .weightReps:
                 first = String(set.reps)
-                second = Fmt.num(set.weight)
-            case .timeDistance:
+            case .time:
                 first = Fmt.num(set.minutes)
-                second = Fmt.num(set.meters)
+            case .distance:
+                first = Fmt.num(set.meters)
             }
+            second = Fmt.num(set.weight)
         }
     }
 
@@ -266,11 +267,12 @@ struct EditLoggedSetSheet: View {
         switch target.mode {
         case .weightReps:
             set.reps = Fmt.parseInt(first)
-            set.weight = Fmt.parseDouble(second)
-        case .timeDistance:
+        case .time:
             set.minutes = Fmt.parseDouble(first)
-            set.meters = Fmt.parseDouble(second)
+        case .distance:
+            set.meters = Fmt.parseDouble(first)
         }
+        set.weight = Fmt.parseDouble(second)
         store.updateLoggedSet(logID: target.logID, exerciseID: target.exerciseID, setIndex: target.setIndex, set: set)
         dismiss()
     }

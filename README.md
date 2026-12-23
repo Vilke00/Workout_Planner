@@ -36,9 +36,10 @@ Settings → **Import from Excel / CSV**. Šablon: `docs/GymPlan_import_template
 | Upper | Pullups | + | 2:00 | 8 | 8 | 6 |
 | Upper | Dumbbell Shoulder Press | | 2:00 | 12x16 | 10x18 | |
 | Lower | Plank | | 60 | 1 min | 1 min | |
-| Cardio | Running, Treadmill | | | 20 min 3000 m | | |
+| Cardio | Running, Treadmill | | | 20 min | | |
 
-- Set ćelija: `10x60` (ponavljanja × kg), `12` (bez tega), `1 min`, `30 s`, `400 m`, `5 km`.
+- Set ćelija: `10x60` (ponavljanja × kg), `12` (bez tega), `1 min`, `30 s`, `400 m`, `5 km`, `30 m x 40` (metri × kg), `1 min x 20` (vreme × kg).
+- Vežba se prati po vremenu ili po distanci, ne oba; ako ćelija ima oba, uzima se vreme.
 - Rest: `90`, `1:30`, `2 min`, prazno = Off.
 - Superset: `+` spaja vežbu sa vežbom u sledećem redu.
 - `OR` u koloni Superset: vežba u sledećem redu je alternativa (npr. Bench press OR Dips).

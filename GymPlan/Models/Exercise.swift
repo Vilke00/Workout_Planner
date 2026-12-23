@@ -67,6 +67,18 @@ struct Exercise: Identifiable, Codable, Hashable {
         return c == "cardio" || c == "stretching"
     }
 
+    /// Loaded carries and sleds: farmer's walk, yoke walk, sled push…
+    var prefersDistance: Bool {
+        guard category.lowercased() == "strongman" else { return false }
+        let n = name.lowercased()
+        return ["walk", "carry", "sled", "drag", "conan"].contains { n.contains($0) }
+    }
+
+    var defaultMode: TrackingMode {
+        if prefersDistance { return .distance }
+        return prefersTime ? .time : .weightReps
+    }
+
     var muscleLine: String {
         let names = primaryMuscles.map(Fmt.title)
         return names.isEmpty ? (isCustom ? "Custom exercise" : "—") : names.joined(separator: ", ")

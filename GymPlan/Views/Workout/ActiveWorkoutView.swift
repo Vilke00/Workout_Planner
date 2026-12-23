@@ -494,29 +494,28 @@ struct ActiveSetRow: View {
 
     @ViewBuilder
     private var steppers: some View {
-        switch mode {
-        case .weightReps:
-            HStack(spacing: 10) {
+        HStack(spacing: 10) {
+            switch mode {
+            case .weightReps:
                 ValueStepper(value: Double(set.reps), unit: "reps", isInteger: true, tint: highlight,
                              onMinus: { onAdjust(.reps, -1) },
                              onPlus: { onAdjust(.reps, 1) },
                              onSet: { onSetValue(.reps, $0) })
-                ValueStepper(value: set.weight, unit: "kg", isInteger: false, tint: highlight,
-                             onMinus: { onAdjust(.weight, -weightStep) },
-                             onPlus: { onAdjust(.weight, weightStep) },
-                             onSet: { onSetValue(.weight, $0) })
-            }
-        case .timeDistance:
-            HStack(spacing: 10) {
+            case .time:
                 ValueStepper(value: set.minutes, unit: "min", isInteger: false, tint: highlight,
                              onMinus: { onAdjust(.minutes, -0.5) },
                              onPlus: { onAdjust(.minutes, 0.5) },
                              onSet: { onSetValue(.minutes, $0) })
+            case .distance:
                 ValueStepper(value: set.meters, unit: "m", isInteger: false, tint: highlight,
-                             onMinus: { onAdjust(.meters, -50) },
-                             onPlus: { onAdjust(.meters, 50) },
+                             onMinus: { onAdjust(.meters, WorkoutManager.meterStep(from: set.meters, up: false)) },
+                             onPlus: { onAdjust(.meters, WorkoutManager.meterStep(from: set.meters, up: true)) },
                              onSet: { onSetValue(.meters, $0) })
             }
+            ValueStepper(value: set.weight, unit: "kg", isInteger: false, tint: highlight,
+                         onMinus: { onAdjust(.weight, -weightStep) },
+                         onPlus: { onAdjust(.weight, weightStep) },
+                         onSet: { onSetValue(.weight, $0) })
         }
     }
 }

@@ -14,19 +14,60 @@ extension KeyedDecodingContainer {
 
 enum TrackingMode: String, Codable, CaseIterable, Identifiable, Hashable {
     case weightReps
-    case timeDistance
+    case time
+    case distance
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .weightReps: return "Weights / Bodyweight"
-        case .timeDistance: return "Time / Distance"
+        case .weightReps: return "Reps"
+        case .time: return "Time"
+        case .distance: return "Distance"
         }
     }
 
-    var firstLabel: String { self == .weightReps ? "Reps" : "Time (min)" }
-    var secondLabel: String { self == .weightReps ? "Kg" : "Meters" }
+    /// The second value of every type is the weight in kg.
+    var firstLabel: String {
+        switch self {
+        case .weightReps: return "Reps"
+        case .time: return "Time (min)"
+        case .distance: return "Distance (m)"
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        // Up to build 7 time and distance were one type; `resolved` picks the right one from the sets.
+        if raw == "timeDistance" {
+            self = .time
+        } else if let mode = TrackingMode(rawValue: raw) {
+            self = mode
+        } else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown mode \(raw)")
+        }
+    }
+
+    /// Old "Time / Distance" data that only has meters is a distance exercise.
+    func resolved(minutes: [Double], meters: [Double]) -> TrackingMode {
+        guard self == .time, !minutes.contains(where: { $0 > 0 }), meters.contains(where: { $0 > 0 }) else {
+            return self
+        }
+        return .distance
+    }
+}
+
+extension Array where Element == SetTemplate {
+    /// Keeps only the value this type uses: time or distance, never both.
+    func cleaned(for mode: TrackingMode) -> [SetTemplate] {
+        map { set in
+            var s = set
+            if mode != .time { s.minutes = 0 }
+            if mode != .distance { s.meters = 0 }
+            return s
+        }
+    }
 }
 
 // MARK: - Plan / Routine / Exercise in routine
@@ -128,6 +169,8 @@ struct ExerciseOption: Identifiable, Codable, Hashable {
         exerciseID = c.value(.exerciseID, default: "")
         mode = c.value(.mode, default: TrackingMode.weightReps)
         sets = c.value(.sets, default: [SetTemplate]())
+        mode = mode.resolved(minutes: sets.map(\.minutes), meters: sets.map(\.meters))
+        sets = sets.cleaned(for: mode)
         target = c.value(.target, default: RepTarget.empty)
     }
 }
@@ -167,6 +210,8 @@ struct RoutineExercise: Identifiable, Codable, Hashable {
         exerciseID = c.value(.exerciseID, default: "")
         mode = c.value(.mode, default: TrackingMode.weightReps)
         sets = c.value(.sets, default: [SetTemplate]())
+        mode = mode.resolved(minutes: sets.map(\.minutes), meters: sets.map(\.meters))
+        sets = sets.cleaned(for: mode)
         restSeconds = c.value(.restSeconds, default: 0)
         supersetWithNext = c.value(.supersetWithNext, default: false)
         target = c.value(.target, default: RepTarget.empty)
@@ -313,6 +358,7 @@ struct LoggedExercise: Identifiable, Codable, Hashable {
         name = c.value(.name, default: "Exercise")
         mode = c.value(.mode, default: TrackingMode.weightReps)
         sets = c.value(.sets, default: [LoggedSet]())
+        mode = mode.resolved(minutes: sets.map(\.minutes), meters: sets.map(\.meters))
         primaryMuscles = c.value(.primaryMuscles, default: [String]())
         secondaryMuscles = c.value(.secondaryMuscles, default: [String]())
     }

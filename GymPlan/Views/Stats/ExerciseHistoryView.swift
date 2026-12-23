@@ -54,11 +54,13 @@ struct ExerciseHistoryView: View {
         let sets = all.flatMap { $0.sets }
         let mode = all.first?.mode ?? .weightReps
         HStack(spacing: 0) {
-            if mode == .weightReps {
-                stat("Best weight", value: "\(Fmt.num(sets.map(\.weight).max() ?? 0)) kg")
+            stat("Best weight", value: "\(Fmt.num(sets.map(\.weight).max() ?? 0)) kg")
+            switch mode {
+            case .weightReps:
                 stat("Best reps", value: "\(sets.map(\.reps).max() ?? 0)")
-            } else {
+            case .time:
                 stat("Longest", value: "\(Fmt.num(sets.map(\.minutes).max() ?? 0)) min")
+            case .distance:
                 stat("Farthest", value: "\(Fmt.num(sets.map(\.meters).max() ?? 0)) m")
             }
             stat("Sessions", value: "\(all.count)")

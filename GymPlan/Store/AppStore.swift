@@ -219,15 +219,13 @@ final class AppStore {
             guard let i = routine.exercises.firstIndex(where: { $0.id == slotID }) else { return }
             let mode = routine.exercises[i].mode
             routine.exercises[i].exerciseID = exerciseID
-            if mode == .weightReps {
-                // Old weights belong to the old exercise: use this exercise's last weights, or start empty.
-                let sets = routine.exercises[i].sets.map { set -> SetTemplate in
-                    var s = set
-                    s.weight = 0
-                    return s
-                }
-                routine.exercises[i].sets = prefilledFromHistory(sets, exerciseID: exerciseID, mode: mode)
+            // Old weights belong to the old exercise: use this exercise's last weights, or start empty.
+            let sets = routine.exercises[i].sets.map { set -> SetTemplate in
+                var s = set
+                s.weight = 0
+                return s
             }
+            routine.exercises[i].sets = prefilledFromHistory(sets, exerciseID: exerciseID, mode: mode)
         }
     }
 
@@ -262,11 +260,10 @@ final class AppStore {
 
     /// Fills empty weights with the weights from the last time this exercise was done.
     func prefilledFromHistory(_ sets: [SetTemplate], exerciseID: String, mode: TrackingMode) -> [SetTemplate] {
-        guard mode == .weightReps,
-              sets.allSatisfy({ $0.weight == 0 }),
+        guard sets.allSatisfy({ $0.weight == 0 }),
               let last = logs.sorted(by: { $0.date > $1.date })
                 .lazy
-                .compactMap({ log in log.exercises.first(where: { $0.exerciseID == exerciseID && $0.mode == .weightReps }) })
+                .compactMap({ log in log.exercises.first(where: { $0.exerciseID == exerciseID && $0.mode == mode }) })
                 .first,
               let lastSet = last.sets.last else { return sets }
         return sets.enumerated().map { index, set in
